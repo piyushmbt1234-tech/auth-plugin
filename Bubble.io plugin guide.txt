@@ -1,0 +1,728 @@
+# The Plugin Editor
+
+You can access your Plugins Page at <http://bubble.io/home/plugins> and create a new plugins there. This page is also where you'll be able to define your Contributor profile, set your logo, connect with Stripe if you're selling templates or plugins, etc.
+
+Clicking on the edit icon for a plugin will take you to the Plugin Editor.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-MBjvSlGMKQbprIAUrLT%2F-MBjvp2sq3yvxTPunE0u%2FScreen%20Shot%202020-07-08%20at%203.36.50%20PM.png?alt=media\&token=f0052b86-cf15-407e-91ce-aeb2c0535fea)
+
+The plugin editor follows a similar structure to the application editor, structured in 7 tabs.
+
+1. The General tab is where you define how the plugin looks in the library and some keywords to improve its visibility
+2. The Shared tab is where you can define some shared technical aspects of the plugin (shared HTML header, assets, etc.)
+3. The API calls tab is where you add new API connections and authentications method. It is very similar to the [API connector](https://manual.bubble.io/core-resources/bubble-made-plugins/api-connector).
+4. The Elements tab lets you create new Bubble elements.
+5. The Actions tab lets you add actions that can be used in Bubble workflows.
+6. The Settings tab lets you publish your plugin, see the version history and pick a license
+7. The Review tab lets you see reviews from users.
+
+While adding API connections does not require coding skills (but a good understanding of REST API mechanisms), adding elements and actions requires Javascript coding skills.
+
+The plugin editor automatically saves your work as you are modifying the plugin. Note that the editor does not support multi-user editing.
+
+
+# The Plugin Editor
+
+You can access your Plugins Page at <http://bubble.io/home/plugins> and create a new plugins there. This page is also where you'll be able to define your Contributor profile, set your logo, connect with Stripe if you're selling templates or plugins, etc.
+
+Clicking on the edit icon for a plugin will take you to the Plugin Editor.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-MBjvSlGMKQbprIAUrLT%2F-MBjvp2sq3yvxTPunE0u%2FScreen%20Shot%202020-07-08%20at%203.36.50%20PM.png?alt=media\&token=f0052b86-cf15-407e-91ce-aeb2c0535fea)
+
+The plugin editor follows a similar structure to the application editor, structured in 7 tabs.
+
+1. The General tab is where you define how the plugin looks in the library and some keywords to improve its visibility
+2. The Shared tab is where you can define some shared technical aspects of the plugin (shared HTML header, assets, etc.)
+3. The API calls tab is where you add new API connections and authentications method. It is very similar to the [API connector](https://manual.bubble.io/core-resources/bubble-made-plugins/api-connector).
+4. The Elements tab lets you create new Bubble elements.
+5. The Actions tab lets you add actions that can be used in Bubble workflows.
+6. The Settings tab lets you publish your plugin, see the version history and pick a license
+7. The Review tab lets you see reviews from users.
+
+While adding API connections does not require coding skills (but a good understanding of REST API mechanisms), adding elements and actions requires Javascript coding skills.
+
+The plugin editor automatically saves your work as you are modifying the plugin. Note that the editor does not support multi-user editing.
+
+
+# Updating to Plugin API v4
+
+Node 18 removes support for the Fibers extension, which allowed the existing version of the server-side actions API to expose functions that returned results directly, rather than as Promises. Consequently, some API functions will change in a non-backwards-compatible way.
+
+{% hint style="warning" %}
+If your plugin uses any server-side actions from the versions 3 and below, you will have to manually update your plugin to be compatible with the updated version.
+{% endhint %}
+
+This document explains in detail what the plugin API looks like and how to update plugins on the plugin API versions 3 and below to work with the updated plugin API. In most cases, the necessary changes will be straightforward.
+
+<details>
+
+<summary>What's the difference between the Fibers extension and Promises?</summary>
+
+Fibers and Promises have two different approaches to handling asynchronous operations.
+
+**The Fibers extension (old)** lets you write asynchronous code in a more synchronous-looking way. By using Fibers, you can pause and resume the execution of your code at certain points, effectively making it appear as if the asynchronous tasks are running synchronously. This can make the code easier to read and understand, as it resembles typical synchronous code flow.
+
+**Promises (new)**, on the other hand, are a native JavaScript feature for managing asynchronous operations. They represent the eventual completion (or failure) of an asynchronous operation and its resulting value. Promises provide a more standardized approach to handling asynchronous tasks, allowing you to chain operations, handle errors, and improve the overall structure of your code.
+
+</details>
+
+## Changes
+
+| Function Name                  | Old API                 | New API                          |
+| ------------------------------ | ----------------------- | -------------------------------- |
+| context.request                | context.request         | context.v3.request               |
+| context.async                  | context.async           | context.v3.async                 |
+| .get method on Bubble Things   | .get method             | .get method (returns promise)    |
+| .get method on Bubble Lists    | .get method             | .get method (returns promise)    |
+| .length method on Bubble Lists | .length method          | .length method (returns promise) |
+| get\_object\_from\_id          | get\_object\_from\_id   | context.getThingById             |
+| get\_objects\_from\_ids        | get\_objects\_from\_ids | context.getThingsById            |
+
+These functions now return a promise for their original return value (see[ JavaScript documentation](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise) on promises). If you have a server-side action that uses any of these functions in your plugin, the action will break when you update. See below for a guide on how to fix this.
+
+## Step-by-step guide
+
+* Prepend async to any top-level function that calls context.request, and await just before context.request. Change context.request to context.v3.request.
+  * Also, consider switching over to using node-fetch, which has a more modern, standardized API.
+* Prepend async to any top-level function that calls context.async, and await just before context.async. Change context.async to context.v3.async.
+  * Also, consider switching over to using util.promisify, which is a more modern syntax.
+* Prepend async to any top-level function that calls the .get method on Bubble Things and await just before .get.
+* Prepend async to any top-level function that calls the .get method on Bubble Lists and await just before .get.
+* Prepend async to any top-level function that calls the .length method on Bubble Lists and await just before .length.
+* Finally, switch your Bubble Plugin API Version to 4 in the “Dependencies” dropdown of the “Shared” tab
+
+## Examples
+
+Here are a few examples of how to update the run\_server function of your plugin’s server-side actions.
+
+### context.request: Versions 3 and below **plugin API**
+
+```javascript
+function(properties, context) {
+    // Send a request to the cat API synchronously
+    const response = context.request({
+        url: 'https://api.thecatapi.com/v1/images/search',
+        json: true
+    })
+const cat_image = response.body[0].url
+    return { cat_image }
+}
+```
+
+### context.request: Updated plugin API
+
+```javascript
+async function(properties, context) {
+    // Send a request to the cat API asynchronously, with promises
+    const response = await context.v3.request({
+        url: 'https://api.thecatapi.com/v1/images/search',
+        json: true
+    })
+const cat_image = response.body[0].url
+    return { cat_image }
+}
+
+function(properties, context) {
+  let list_length = properties.my_list.length()
+  return { list_length }
+}
+```
+
+### .length(): Current plugin API
+
+```javascript
+function(properties, context) {
+  let list_length = properties.my_list.length()
+  return { list_length }
+}
+```
+
+### .length(): Updated plugin API
+
+```javascript
+async function(properties, context) {
+  let list_length = await properties.my_list.length()
+  return { list_length }
+}
+```
+
+### Using node-fetch instead of context.request
+
+Here’s an example of how to update your code using context.request to use node-fetch, based on the same starting point as the earlier context.request example.
+
+```javascript
+async function(properties, context) {
+    // Use the node-fetch module to make an HTTP request
+    const response = await fetch('https://api.thecatapi.com/v1/images/search')
+    const body = await response.json()
+    const cat_image = body[0].url
+    return { cat_image }
+}
+```
+
+### Using promises instead of context.async
+
+In the **old** version of the API, plugin authors frequently had to use context.async to interoperate with modern, Promise-using JS libraries. For instance, to use the weathered npm package to fetch a list of real-time weather warnings, you might write code like this:
+
+```javascript
+function(properties, context) {
+    const { Client } = require('weathered')
+const client = new Client()
+    const region = properties.region || 'NY'
+    
+    const alerts = context.async((cb) => {
+        client.getAlerts(true, { region })
+            .then((result) => cb(null, result))
+         .catch((error) => cb(error))
+    })
+    
+    const weather_alerts = alerts.features.map(f => f.properties.description)
+    return { weather_alerts }
+}
+```
+
+In the **new** API, which is Promise-based already, you don’t need to jump through this hoop; you can await the result of the call directly.
+
+```javascript
+async function(properties, context) {
+    const { Client } = require('weathered')
+const client = new Client()
+    const region = properties.region || 'NY'
+    
+    const alerts = await client.getAlerts(true, { region })
+   
+    const weather_alerts = alerts.features.map(f => f.properties.description)
+    return { weather_alerts }
+}
+```
+
+### Using utils.promisify instead of context.async
+
+But if the code you’re trying to wait for with context.async is callback-based rather than promise-based, you'll still need some sort of wrapper.
+
+Here’s a (somewhat contrived) example of using the callback-based fs.stat API from Node to inspect the filesystem of the lambda your action is running on:
+
+```javascript
+function(properties, context) {
+    const fs = require('node:fs')
+    const { inspect } = require('node:util')
+    
+const stats = context.async((cb) => {
+        fs.stat('/', cb)
+    })
+    return { stats: inspect(stats) }
+}
+```
+
+Instead of using context.async, you could also wrap fs.stat with node’s built in promisify utility to make it return a promise, then await that promise:
+
+```javascript
+async function(properties, context) {
+    const fs = require('node:fs')
+    const { inspect, promisify } = require('node:util')
+    
+    const stats = await promisify(fs.stat)('/')
+    return { stats: inspect(stats) }
+}
+```
+
+## Change log
+
+Here are the changes that we will make to the plugin API:
+
+* context.request is being deprecated (this means that we plan to eventually stop supporting it), moved to context.v3.request, and will now return a promise. We recommend that plugin authors use the globally-available node-fetch instead.
+* context.async is also being deprecated, moved to context.v3.async, and will now return a promise. We recommend that plugin authors use promisify from Node’s built-in util module instead.
+* The .get method available on Bubble Things now returns a promise.
+* The .get method available on Bubble Lists now returns a promise.
+* The .length method available on Bubble Lists now returns a promise.
+* We are adding a utility method on Bubble Things
+  * getAll(): returns a promise for an object with all fields of the Thing
+* We are adding a new field on Bubble Things:
+  * id: the Thing’s ID
+* Lists now also implement the AsyncIterable interface, so you can use for (await ... of ...) loop syntax to loop over the list.
+* the single\_api and list\_api fields are still present, but no longer encouraged (we will also remove official documentation for these fields). In their place are two new context methods: isBubbleThing and isBubbleList.
+* We are adding official support for two previously usable, but undocumented functions: getThingById and getThingsById. We added these functions to the context object to be more consistent with the rest of API. These functions also now return promises.
+
+See below for more detail.
+
+<pre class="language-javascript"><code class="lang-javascript">export type Primitive = string | number | boolean |  Date | null | undefined
+
+/** Any value that can be passed as a property to an action or stored in the DB. */
+export type BubbleValue = Primitive | Primitive[] | BubbleThing | BubbleList
+
+/** Fields present on any Bubble data type. */
+export interface ThingFields {
+    // These fields are guaranteed to be present on any database Thing.
+    'Slug'?: string
+    'Created Date': Date
+    'Modified Date': Date
+
+    // Other fields might also be present, depending on the data type.
+    [_: string]: BubbleValue
+}
+
+/** Additional fields present on the User data type. */
+export interface UserFields extends ThingFields {
+    'email': string
+    'logged_in': boolean
+}
+
+/**
+ * An object representing a single Thing from the Bubble app's database.
+ */
+export interface BubbleThing {
+    /** Returns the names of the fields on the Thing. */
+    listProperties(): string[]
+
+    // CHANGED - now returns a promise
+    /** Returns the value stored in a particular field of this Thing. */
+    get(propertyName: string): Promise&#x3C;BubbleValue>
+
+    // NEW
+    /** Returns an object with all the thing's fields and their values. */
+    getAll(): Promise&#x3C;Record&#x3C;string, BubbleValue>>
+
+    // NEW
+    /** Field that contains the unique ID of this Thing. */
+<strong>    readonly id: string
+</strong>
+    // for historical interest - maybe de-document these
+    single_api: true
+    list_api: false
+}
+
+/**
+ * An object representing a list of Things from the Bubble app's database.
+ * 
+ * As lists may be quite large, the data contained in the list isn't all
+ * loaded up front. Therefore, methods for accessing data within the list
+ * are generally asynchronous.
+ */
+export interface BubbleList {
+    // CHANGED - now returns a promise
+    /** The number of items in this BubbleList. */
+    length(): Promise&#x3C;number>
+
+    // CHANGED - now returns a promise
+    /** Fetch a portion of a BubbleList as an array. */
+    get(start: number, length: number): Promise&#x3C;BubbleThing[]>
+
+    // NEW
+    /** Allows you to use a BubbleList with the `for (await x of list)` syntax */
+    [Symbol.asyncIterator](): AsyncIterator&#x3C;BubbleThing>
+
+    // for historical interest - maybe de-document these
+    single_api: false
+    list_api: true
+}
+
+/** An object containing utility functions available to server-side actions. */
+export interface Context {
+    /** The current user who initiated the workflow that's running this action. */
+    currentUser: BubbleThing
+
+    /** The timezone the workflow is running in. */
+    userTimezone: string
+
+    /** An object containing any keys set for this plugin in the app. */
+    keys: Record&#x3C;string, string>
+
+    // NEW
+    /** Check if a JS value is a BubbleThing object. */
+    isBubbleThing(x: unknown): boolean
+
+    // NEW
+    /** Check if a JS value is a BubbleList object. */
+    isBubbleList(x: unknown): boolean
+
+    // NEW - was secret global before
+    /** Fetch a BubbleThing object for a given unique ID. */
+    getThingById(id: string): Promise&#x3C;BubbleThing | null>
+
+    // NEW - was secret global before
+    /**
+     * Fetch the corresponding BubbleThing objects for each ID in an array.
+     * Results will be returned in the same order as requested, with `null`
+     * in place of any IDs with no corresponding Thing.
+     */
+    getThingsById(ids: string[]): Promise&#x3C;Array&#x3C;BubbleThing | null>>
+
+    // NEW/CHANGED - these used to be top-level properties of the context
+    v3: ContextDeprecatedV3
+}
+
+/** Context functions that are no longer recommended, but are provided for backwards compatibility. */
+export interface ContextDeprecatedV3 {
+    // CHANGED - now returns a promise
+    /**
+     * See documentation for the `request` library.
+     * 
+     * @deprecated We recommend you use node-fetch instead.
+     */
+    request(...args: unknown[]): Promise&#x3C;unknown>
+
+    // CHANGED - now returns a promise
+    /**
+     * Takes a node-style asynchronous function which expects to be passed a callback,
+     * and turns it into a promise.
+     * 
+     * @deprecated We recommend you use node's built-in `util.promisify`.
+     */
+    'async': &#x3C;T>(fn: (callback: (err: unknown, res?: T) => void) => void) => Promise&#x3C;T>
+}
+
+declare global {
+    /** Exposes node-fetch to plugins. */
+    function fetch(...args: unknown[]): Promise&#x3C;unknown>
+}
+</code></pre>
+
+
+# Adding API Connections
+
+<details>
+
+<summary>System hard limits</summary>
+
+When creating plugins for Bubble, it's important to be mindful of the Bubble's hard system limits. These constraints for plugin development mirror those present in general Bubble development. The article below covers this subject:
+
+Article: [Hard limits](https://manual.bubble.io/help-guides/maintaining-an-application/performance-and-scaling/hard-limits)
+
+</details>
+
+API calls are a way to get data from external services or trigger some actions on the service's end (send a message, charge a card, etc.). Usually (but not always), the first type of calls are going to be GET requests, while the second one is a POST. A call usually requires some authentication, so that the service identifies who is calling it (and may charge per call, etc.). You add such calls in the API Tab of the Plugin Editor. This is where you will define how the calls are authenticated, and which calls are used as data sources or as actions.
+
+{% hint style="warning" %}
+**Note:** If an API call takes longer than 150 seconds to complete, Bubble will automatically retry this call. This is relevant if you're handling actions like sending emails where it may take more than 150 seconds to receive confirmation back from the service that the action has been completed. This may result in additional emails being sent if confirmation has not been processed.
+{% endhint %}
+
+You can see an example of the implementation of call of the iTunes API [here](https://bubble.io/plugin_editor?id=1487181547537x364191731148390400\&tab=tabs-3).
+
+Implementing API connections can be different based on the API. While most APIs follow a few standards, if you hit some issues, we recommend reaching out to the API provider, and asking for help on the forum.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8_jyTElKbC7boU%2FDesktop_2017_02_10_at_7.12.57_PM.png?generation=1587943315013715\&alt=media)
+
+## Authentication
+
+Designing the calls starts with the authentication method, which will sign the calls in Run-mode. Authentication can be done in several, standard, ways. Note that whenever you're building an API connection with some keys, you will need to enter some actual keys to test. These keys are only saved to help you work on your plugin. They will never get sent to users that use your plugins. Instead, they will have to enter their own API keys in the Plugins tab of the editor.
+
+### No authentication
+
+Nothing is added to call, or you are handling authentication with custom parameters and handlers. Note that we do not recommend handling authentication yourself, and instead use Bubble's built-in authentication system for a more secure connection.
+
+### Private key in URL
+
+A key is added in the URL, the key name can be modified in the editor.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8bNfrABPMIq1Cj%2FDesktop%202017-03-19%20at%2010.44.48%20AM.png?generation=1587943315172336\&alt=media)
+
+### Private key in header
+
+A key is added in the headers of all requests. It is very similar to the previous option. Very often, the header will look like `Authorization: KEY`, but you can customize the name `Authorization` if needed.
+
+### HTTP Basic Auth
+
+A username/password will be sent with each request, according to the HTTP Basic Auth protocol (see [this](https://en.wikipedia.org/wiki/Basic_access_authentication)).
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8dJtnIB86Axhh7%2FDesktop%202017-03-19%20at%2010.48.22%20AM.png?generation=1587943315598432\&alt=media)
+
+### Oauth2 Password Flow
+
+A password and a user name is used to get a token (see [this](http://oauthlib.readthedocs.io/en/latest/oauth2/grants/password.html) for general information about this flow), that can expire and that is renewed automatically by your app. The token is returned when calling an endpoint that you'll need to fill in the Editor. The endpoint can be found in the API documentation. Search for 'token' or 'OAuth Bearer token' in the documentation.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8fsTaWEjQVBWon%2FDesktop%202017-03-19%20at%2010.54.30%20AM.png?generation=1587943315444381\&alt=media)
+
+### Oauth2 Custom Token
+
+This flow is similar to the Password flow, but lets you define the call that returns the token yourself, in case it's not following the standard approach covered above. The token will be added to calls as a Bearer Token and will automatically be renewed when necessary. Note that to function, the token should be returned as an object with two keys (at least), `access_token` and `expires_in` .
+
+### Oauth2 User-Agent Flow
+
+This flow is the way most services connect when you use the API on behalf of the user (Facebook, Pinterest, Google, etc.). It will let you have access to users data when using the API (such as a profile name for Facebook). Setting such a service up will involve a few steps, as you will need to authenticate with your own account to be able to make authenticated calls in edit mode and initialize calls.
+
+You usually start by setting an 'app' with the service you want to authenticate with. This service will then provide after this is set up a Client ID and a Secret that your app will use to communicate with the service.
+
+You first need to fill the few pieces information and endpoints that are needed to get the token and the user ID. This endpoint will be used to generate the token, and retrieve the identity of a user with the service. All this information will be found in the API documentation. When you look at such documentation, we recommend looking for the section without SDK, but the web/HTTP section of it).
+
+* Scope: each Oauth2 provider will require you to enter a scope, that defines the level of permissions you are asking for from your users. It can be readonly, write, send-messages...&#x20;
+* Login Dialog redirect: this the URL that will take the user to the service to authorize your app (and maybe login first to the service). It often will look like `https://www.facebook.com/v2.8/dialog/oauth`
+* Access token endpoint is the URL that is used server side to get from a temporary code to an access token. For Facebook, is is `https://graph.facebook.com/v2.8/oauth/access_token`.
+* User profile endpoint is the URL you use, once authenticated, to retrieve the current user's profile. This will include an ID, and usually an email (except if the service doesn't provide the email via the API). For Facebook, such URL is `https://graph.facebook.com/v2.7/me` (the 'me' is a common pattern).. In some cases, if the ID isn't returned at the top level of the response to the previous URL, or has a different key than 'id', you can overwrite this in the two settings under the endpoint box.
+
+Here is what authentication for Spotify looks like:
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8hI16TfXqid268%2FDesktop_2017_02_10_at_7.16.15_PM.png?generation=1587943315475183\&alt=media)
+
+In the case of Oauth2 User-Agent Flow, you'll need to authenticate yourself with your own personal account to be able to initialize the calls. A button will prompt you to go through the flow, and will save the token once you have gone through the process. Here again, your personal identity and credentials with the service will not be shared with users that use your plugin.
+
+### JSON Web Token
+
+Some services use this more advanced [protocol](https://jwt.io/) to handle scope and permissions. This is usually for enterprise-type services, like Box or Google Cloud. To authenticate with such a service, you will need to enter the scope, the email that is used to set up the service account and the endpoint that returns the token. You will also need to enter the private RSA key that the service is providing to set up the connection. Note that the key should be formatted as, including the '-----BEGIN RSA PRIVATE KEY-----' and '-----END RSA PRIVATE KEY-----'.
+
+```javascript
+-----BEGIN RSA PRIVATE KEY-----
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+................................................................
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+-----END RSA PRIVATE KEY-----
+```
+
+## Shared Headers
+
+If you need to add some shared headers to all calls, including the authenticating ones, you can define them in the following section. Note that the value you will set here can be 'hidden' or 'secret'. Hidden settings will be hardcoded by you, as the plugin builder, and plugin users will not fill this key. Most of the time, this is used for technical headers, like a content-type, etc. The secret type will prompt your plugin users to enter a key in the Plugins Tab.
+
+## Defining the call endpoint
+
+Once you have properly entered authentication information, you can start setting up your calls. You start by defining the request method, copy the endpoint that should be hit, and define the different parameters that the user will have to fill. Note that if you enter a part of the URL between \[ and ], the value in between will be a parameter.
+
+Parameters can be of several types: public, hidden or secret.
+
+* Public parameters will be modified by the user at the call level (that's for instance a term for query API call).&#x20;
+* Hidden parameters are for the plugin builder, and won't be exposed to the user that uses the plugin. For instance, it can be an encoding type, etc.&#x20;
+* Secret parameters are good for keys, etc. Users will enter these in the Plugins Tab of the editor.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8j5Bo_PXGPmVer%2FDesktop%202017-03-18%20at%206.39.18%20PM.png?generation=1587943315709449\&alt=media)
+
+Once a call is defined you need to initialize it to make it usable in Bubble. An API call can return five different types of data.
+
+### JSON
+
+This is the most typical case of a REST API, it returns an object with key and values. If you pick this type, you will be prompted to pick a data type of each key in a popup after initializing the call. When you initialize a call, Bubble makes the actual request, and analyze the returned data.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smv8lGgAx7GEvwTrQ%2FDesktop_2017_02_10_at_7.18.32_PM.png?generation=1587943315356592\&alt=media)
+
+### XML
+
+Some APIs returns their response as XML. Often, this can be converted into a JSON object. If you are dealing with such an API, you can use XML and get data as a JSON object, and go through the flow described above. Note that not all XML responses can be converted as JSON. If Bubble fails to do so, an error message will be displayed.
+
+### Image
+
+Some APIs return the raw image as the response. It can be a URL that you can use in an `<img>` tag, for instance. In such a case, the API call in Bubble will return an image that can be used in an Image element, or as a page background.
+
+### Text, Number
+
+If the API returns a string or a number (without structuring this as a JSON object), you should pick this option.
+
+Note that changing the types once an API is public can be non-backward compatible, so do this with caution and make sure to document this as a breaking change when you publish your plugin (see below).
+
+### Date Range, Number Range
+
+While these are Bubble data types, we do not support these data types for our API Connector. If you want to use the API Connector for date ranges or number ranges, a workaround is either to send dates/numbers as two separate fields or as a two-item list of dates/numbers and format them as ranges elsewhere in your app. If you want to use the API Connector to query range data from another Bubble app, we suggest using the [App Connector](https://manual.bubble.io/core-resources/bubble-made-plugins/bubble-app-connector) instead.
+
+
+# Building Elements
+
+<details>
+
+<summary>System hard limits</summary>
+
+When creating plugins for Bubble, it's important to be mindful of the Bubble's hard system limits. These constraints for plugin development mirror those present in general Bubble development. The article below covers this subject:
+
+Article: [Hard limits](https://manual.bubble.io/help-guides/maintaining-an-application/performance-and-scaling/hard-limits)
+
+</details>
+
+Building elements is one of the main possibilities that Bubble Plugins offer. Using Javascript, you can create a new User Experience for the end user, while letting the plugin users leverage the visual editor to add the element to their app's pages, display dynamic data, etc.
+
+Building an element requires you to be familiar with how elements work in Bubble, the different type of fields that can be filled for them, etc. Note that building elements require some Javascript and web development knowledge. We recommend asking for help on the forum if you need guidance when building a new plugin. You can see a simple implementation [here](https://bubble.io/plugin_editor?id=1487181547537x364191731148390400\&tab=tabs-4).
+
+(Note: different parts of the plugin will have different character limits depending on where they show up in the UI. Be sure to preview your plugin before publishing to make sure everything looks as desired.)
+
+## Adding elements to a plugin
+
+A plugin can offer any number of elements. You add a new element by clicking on the 'Add a new element button', and you navigate among elements by clicking on the relevant element (or subsection) in the left panel.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtklbRHnr8qGPUfR%2FDesktop%202017-03-19%20at%2011.28.18%20AM.png?generation=1587943303118393\&alt=media)
+
+## Testing a plugin
+
+Elements should be tested in the Editor and in run mode. Testing will happen in edit-mode, to see how the Property Editor renders, and mostly in run mode when you'll test your code. You test a plugin by adding an app to your plugin, and then clicking on the test button. If the plugin is not already installed in your test app, the plugin will be added to it. It's a good habit to keep the test app opened, clicking on the 'Go to test app' button will refresh the existing tab and fetch the latest version of your plugin.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtknfMrUZ1j8mxXg%2FDesktop%202017-03-19%20at%2011.30.25%20AM.png?generation=1587943304140206\&alt=media)
+
+## Building the element
+
+### Defining general properties
+
+The first thing you need to do when you're building an element is define the Edit Mode properties that will control how the element behaves in the editor. In particular, you'll need to pick a name, a category, an icon and an image placeholder (running the element code in the editor isn't possible, so you should have an image that represents your element).
+
+Once this is done, you'll start picking the properties that apply to the element and define the fields the user will have to fill when using the element in their app. First, you have the option to use Bubble standard properties for simple CSS options. You'll be able to pick background properties, dimensions, borders, etc. that will be applied to the outer div. These properties are optional, it is possible to build an element without relying on them (except position and size: if you want the element to be resizable, you'll need to pick the 'Resizable' option)
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtkpOZvuPeBaga_p%2FDesktop_2017_02_10_at_7.30.56_PM.png?generation=1587943303653562\&alt=media)
+
+{% hint style="warning" %}
+**Note**: When loading fonts from a source other than Google Webfonts, the library Bubble uses will append the font\_face property with the suffix `:::custom` rather than the font family name.
+{% endhint %}
+
+### Defining fields
+
+The next section is where you define fields. A field is a property the user will fill in the Property Editor. A field is defined by a name, a caption, and an editor type.
+
+You have several choices for the editor type:
+
+* **Static Text, Static Number:** simple input where users will type something
+* **Checkbox:** checkbox that will return true/false in run-mode
+* **Color:** this will show a color picker, and the value will be the RGBA code of the color-stop
+* **Dropdown:** this is useful if you want to offer your users a set of options. You'll need to enter the different options separated by commas in the following input
+* **Static Image:** this will enable the user to upload an image.
+* **Dynamic value:** this will show users a control where they'll be able to define a dynamic expression, using the Bubble Composer. You'll need to define which type of data should be expected by the control in the editor (text, number, address, etc.). The data may also be a list if you check the relevant box.
+* **App Type:** this is a specific case, where you need users to define the type of data that will be used by your element. For instance, for a map element, you'll probably want a field which will be 'Type of markers', and users will pick one of their types. Once you have defined such a field, you'll be able to define some fields that prompt the user to pick a field within that type. For instance, for a map, you'll need user to define which field of the type actually contains the address. As you'll need to know the data type of the field, you can restrict the field types so that it only shows addresses, for instance.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtkrjWCHoPCQIJUK%2FDesktop_2017_02_10_at_7.51.15_PM.png?generation=1587943303273054\&alt=media)
+
+A field can be optional (and hence won't be marked as missing in the Property Editor), and 'In style'. If that box is checked, when users define a style in the Bubble Editor for your element, the field will be included. Typically, colors and other styling options will be in styles, while data sources won't.
+
+### Defining states
+
+States lets you expose some data from your elements to other elements and actions in the Application Editor. For instance, an input can have a value, a map can have a 'selected marker', etc. While your code will be responsible to keep the state with the relevant value, you need to declare the different states you want to expose. For each state, you'll need to define the data type so that Bubble knows how to interpret the value in the Editor.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtkt3B25kwhKr0ph%2FDesktop%202017-03-19%20at%201.01.41%20PM.png?generation=1587943304007353\&alt=media)
+
+{% hint style="warning" %}
+States defined in plugin elements run some initialization code which is evaluated with ALL dynamic properties for that element. If you have a conditional plugin-defined (non-Bubble) property that depends on that element's own value, it will create a circular dependency error.&#x20;
+
+Until a (breaking) fix is released, this error can be avoided by instead initializing the plugin element state in the Element's init code, for example: `instance.publishState(state_id, initial_value)`
+{% endhint %}
+
+### Events and actions
+
+Events and Actions are the way your element can trigger a workflow and be modified by the user's workflows.
+
+Events can be triggered by your element. In order for your elements to trigger a workflow, like a click on it, for instance, you'll need to declare the different events your element can trigger so that Bubble can populate the relevant list in the Workflow Tab. Your code will then be responsible for triggering the event (see below).
+
+Lastly, elements can have some actions that are applied to them. For instance, reset a map to hide all markers, etc. Here again, the actual action will be defined in Javascript, but you'll need to define the action names, and the different fields that will apply to it. The field definition is similar to the fields of the element.<br>
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtkvyibVn0rhu1NB%2FDesktop%202017-03-19%20at%201.05.04%20PM.png?generation=1587943304189916\&alt=media)
+
+### Code
+
+Once these different pieces of information are defined, you can get into the code of your elements. That's what you do at the bottom of the editor. For each function, you'll see a code editor and contextual documentation that shows the different objects you'll be able to access in the functions. In particular, the `instance` object will represent the element, while the`context` object will give you access to utilities, such as the current user, a function to upload files, etc.
+
+An element is defined by a few functions. The `initialize` function gets called as soon as the element is visible on the page. It will be run only once per instance. The `update` function will be run as soon as one of the element properties changes. This function can be run many times, and your code should be tracking what changes to avoid unnecessary operations. Actions are represented by a run action. See more details below for details regarding data [loading and asynchronous vs synchronous code](https://manual.bubble.io/account-and-marketplace/building-plugins/loading-data).
+
+When testing your functions, you'll be able to add a debugger point so that the execution stops when you run it with the debugger on (and the web inspector open). This will let you run your custom code click-by-click.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smtkxMwrYMLfro8Y5%2FDesktop_2017_02_10_at_7.52.47_PM%20\(1\).png?generation=1587943303930726\&alt=media)
+
+
+# Building Actions
+
+<details>
+
+<summary>System hard limits</summary>
+
+When creating plugins for Bubble, it's important to be mindful of the Bubble's hard system limits. These constraints for plugin development mirror those present in general Bubble development. The article below covers this subject:
+
+Article: [Hard limits](https://manual.bubble.io/help-guides/maintaining-an-application/performance-and-scaling/hard-limits)
+
+</details>
+
+Building actions is quite similar to building elements. You add them to your plugin and test them in a similar manner, using a test app.
+
+## Action types
+
+Two types of actions can be built: they can be client-side or server-side.
+
+1. Client-side actions are useful for page interactions, or send some data to analytics, convert a credit card into a token using a library, etc.&#x20;
+2. Server-side actions can be used to make custom calls to external services, run a matching algorithm, compute an advanced computation, etc. These actions can return some data that can be used in subsequent actions.
+
+## Action definition
+
+Similarly to elements, you have to define the different fields, and then use these values in your code in the `properties` object. Please refer to the [previous section](https://manual.bubble.io/account-and-marketplace/building-plugins/building-elements) for the different options you have access to when adding fields to an element or action.
+
+The core of the action is the function that gets executed when a workflow hits this action. This function will be called with the `properties` and the `context` object. You can see the contextual documentation in the editor for the different objects.
+
+Note that similarly to element functions, you should take into account that your code may be run more than once to fetch data, it is therefore recommended to always load data at the beginning of your functions, prior to modifying any state external to the function. See the next [section](https://manual.bubble.io/account-and-marketplace/building-plugins/loading-data) for more information.
+
+Here is for instance how an action that sends data to Facebook Pixel looks like.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smvlI4b_PPyJ4zmA5%2FDesktop_2017_02_10_at_8.03.12_PM.png?generation=1587943317313650\&alt=media)
+
+## Using node modules in a server side action
+
+Functionality of server side actions can be extended by the use of node modules. To do so, select "This action uses node modules", and paste in your package.json into the box that appears below. Modules may also be listed by hand; only the "dependencies" section is used. Require your modules inside your function as you would in any other situation.
+
+![](https://34394582-files.gitbook.io/~/files/v0/b/gitbook-legacy-files/o/assets%2F-M5sbzwG7CljeZdkntrL%2F-M5smrJkMfjcu6xQRWw4%2F-M5smvlKmL4odD4EcnpJ%2FScreen%20Shot%202019-02-25%20at%206.32.51%20PM.png?generation=1587943317106178\&alt=media)
+
+When your list of modules has been added or updated, Bubble will need to build a deployment package, which will be used to run your action. This process may take up to a few minutes, and can be started by clicking the link that will appear below the box.
+
+## Notes and limitations
+
+### File sizes
+
+#### File inputs
+
+Server-side plugin actions encode files using base64, which increases file size by approximately 1.25x, so try to avoid passing files that are larger than 5MBs through server-side plugin actions. File URLs are a good alternative to use instead of file inputs.
+
+#### API call response size
+
+There's a hard limit of 50 MB for responses to an outgoing API call made with a plugin (this includes the API Connector). Exceeding the limit will generate an error in the logs: "response too large".
+
+### Option sets
+
+Option sets cannot be retrieved via server-side actions. Client-side, option sets will be represented as { listProperties, get } objects (where listProperties lists all the fields on the option, and get('field') gets the value of 'field' on that option set.
+
+
+# Loading Data
+
+<details>
+
+<summary>System hard limits</summary>
+
+When creating plugins for Bubble, it's important to be mindful of the Bubble's hard system limits. These constraints for plugin development mirror those present in general Bubble development. The article below covers this subject:
+
+Article: [Hard limits](https://manual.bubble.io/help-guides/maintaining-an-application/performance-and-scaling/hard-limits)
+
+</details>
+
+When accessing properties of type`Object`or`List of Objects`, it's possible to request data that hasn't yet been sent over from the Bubble web server to the user's web browser. For instance, if you have a list property called`my_list`, and you call`properties.my_list.get(0, 99)`, it will often be the case that the first 100 entries in the list haven't been fetched from the server before.
+
+Experienced Javascript programmers will be familiar with loading data asynchronously via callback functions. Rather than take this approach, we try to handle data loading automatically behind the scenes. For the most part, you can write your code as if calls like`properties.my_list.get(0, 99)`return immediately, rather than asynchronously, even if behind the scenes we have to make a request to the server to fetch the answer.
+
+What follows is a brief explanation of how we implement this behind the scenes. For the most part, this won't make a practical difference to you, but there are certain situations where it could lead to you seeing unexpected results if you don't understand what's actually going on.
+
+When your code requests data that the web browser doesn't have, we do two things:
+
+1. We immediately kick off an asynchronous request to the web server to load the data.
+2. We throw a special error that terminates the execution of the function that you wrote, and informs the API that we are waiting on the data to continue.&#x20;
+
+Once the data is loaded, we then restart the execution of your function. This time, when we reach the line that requests the data, it will be available, and function execution can continue.
+
+There are two practical consequences of this to you:
+
+1. Functions that you expect to run once, such as an execution of an action, can actually run multiple times, as we incrementally load the data that the function requests. Similarly, the`update`function for an element will be re-run not only when one of the properties for that element changes, but when any data you request finishes loading, or subsequently changes.&#x20;
+2. `try...catch`statements that contain data load functions will catch the special errors we throw, which can cause this mechanism to fail to work properly.&#x20;
+
+To avoid either of these issues from causing bugs in your code, we recommend three best practices.
+
+First, always load data at the beginning of your functions, prior to modifying any state external to the function. For instance, if you are writing an element that takes a list and renders it in the web browser, load the list items you are going to display, as well as any fields on those items, prior to modifying the DOM. We recommend this because if any of the data is not yet ready, your code won't start making changes until all the data is loaded. Conversely, if you write your function so that it loads the first few list items, displays them, then loads some more items, you might end up accidentally displaying the first few items multiple times.
+
+Second, avoid adding asynchronous functions in your functions. For instance, do not run code inside a callback such as
+
+```javascript
+$(document).ready(function() {
+    doSomething();
+})
+```
+
+as this will break the dependency detection.
+
+Third, either avoid wrapping code that calls data in a`try...catch`, or if you do need to wrap it, make sure you re-throw the special errors. You can detect these errors by checking the message property: it will be 'not ready'.
+
+For example:
+
+```javascript
+try {
+    var myData = properties.my_list.get(0, 99);
+    doSomethingWith(myData);
+} catch (err) {
+    //Re-throw not-ready errors...
+    if (err.message === 'not ready') {
+       throw err;
+    }
+    //And handle other errors...
+    myErorrHandlingLogic(err);
+}
+```

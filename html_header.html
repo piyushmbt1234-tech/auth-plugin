@@ -1,0 +1,220 @@
+<!-- Shared HTML Header — Bubble Auth Plugin (httpOnly Cookies) -->
+
+<script>
+// ============================================
+// HTTPONLY COOKIE AUTH STORAGE MANAGER
+// ============================================
+// This manager stores ONLY user data in memory.
+// The JWT token is managed entirely by httpOnly cookies
+// set by the backend — JavaScript never touches it.
+// ============================================
+
+const BubbleAuthStorage = {
+
+  // -----------------------------------------------
+  // Memory storage — user data only, NOT tokens
+  // -----------------------------------------------
+  memory: {
+    userData: null,
+    isLoggedIn: false,
+    sessionStart: null,
+    lastErrorMessage: '',
+    lastErrorCode: 0
+  },
+
+  // -----------------------------------------------
+  // Initialize on page load
+  // -----------------------------------------------
+  init() {
+    this.checkAuthStatus();
+  },
+
+  // -----------------------------------------------
+  // Check if user is authenticated by calling
+  // the backend. The httpOnly cookie is auto-sent.
+  // -----------------------------------------------
+  async checkAuthStatus() {
+    try {
+      const checkEndpoint = this._getCheckEndpoint();
+      if (!checkEndpoint) return;
+
+      const response = await fetch(checkEndpoint, {
+        method: 'GET',
+        credentials: 'include' // CRITICAL: sends httpOnly cookie
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        this.memory.userData = data.user || data;
+        this.memory.isLoggedIn = true;
+        this.memory.sessionStart = this.memory.sessionStart || Date.now();
+        this.memory.lastErrorMessage = '';
+        this.memory.lastErrorCode = 0;
+      } else {
+        this._clearSession();
+      }
+    } catch (error) {
+      this._clearSession();
+    }
+  },
+
+  // -----------------------------------------------
+  // Store user data after login/signup response
+  // Token is NOT stored here — it's in the cookie
+  // -----------------------------------------------
+  setUserData(userData) {
+    this.memory.userData = userData;
+    this.memory.isLoggedIn = true;
+    this.memory.sessionStart = Date.now();
+    this.memory.lastErrorMessage = '';
+    this.memory.lastErrorCode = 0;
+  },
+
+  // -----------------------------------------------
+  // Get stored user data
+  // -----------------------------------------------
+  getUserData() {
+    return this.memory.userData;
+  },
+
+  // -----------------------------------------------
+  // Check if user is logged in
+  // -----------------------------------------------
+  isLoggedIn() {
+    return this.memory.isLoggedIn === true;
+  },
+
+  // -----------------------------------------------
+  // Set error state
+  // -----------------------------------------------
+  setError(message, code) {
+    this.memory.lastErrorMessage = message || '';
+    this.memory.lastErrorCode = code || 0;
+  },
+
+  // -----------------------------------------------
+  // Logout: clear memory + call backend to
+  // invalidate/clear the httpOnly cookie
+  // -----------------------------------------------
+  async logout(logoutEndpoint) {
+    const endpoint = logoutEndpoint || this._getLogoutEndpoint();
+
+    // Clear local memory immediately
+    this._clearSession();
+
+    // Call backend to clear the httpOnly cookie
+    if (endpoint) {
+      try {
+        await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'include' // sends the cookie so backend can clear it
+        });
+      } catch (error) {
+        // Logout request failed, but local state is already cleared
+      }
+    }
+  },
+
+  // -----------------------------------------------
+  // Make an authenticated API request.
+  // Browser automatically sends the httpOnly cookie.
+  // -----------------------------------------------
+  async makeAuthenticatedRequest(endpoint, options) {
+    if (!options) options = {};
+
+    const defaultOptions = {
+      credentials: 'include', // CRITICAL: auto-sends httpOnly cookie
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    };
+
+    // Merge headers
+    const mergedHeaders = Object.assign(
+      {},
+      defaultOptions.headers,
+      options.headers || {}
+    );
+
+    const finalOptions = Object.assign({}, defaultOptions, options, {
+      headers: mergedHeaders
+    });
+
+    try {
+      const response = await fetch(endpoint, finalOptions);
+
+      // Handle 401 — token expired or invalid
+      if (response.status === 401) {
+        this._clearSession();
+        return {
+          ok: false,
+          status: 401,
+          data: null,
+          error: 'Unauthorized — session expired'
+        };
+      }
+
+      // Handle other errors
+      if (!response.ok) {
+        let errorData = {};
+        try {
+          errorData = await response.json();
+        } catch (e) {
+          // Response body isn't JSON
+        }
+        return {
+          ok: false,
+          status: response.status,
+          data: null,
+          error: errorData.error || errorData.message || 'Request failed'
+        };
+      }
+
+      // Success
+      const data = await response.json();
+      return {
+        ok: true,
+        status: response.status,
+        data: data,
+        error: null
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        error: error.message || 'Network request failed'
+      };
+    }
+  },
+
+  // -----------------------------------------------
+  // Internal: clear all session data
+  // -----------------------------------------------
+  _clearSession() {
+    this.memory.userData = null;
+    this.memory.isLoggedIn = false;
+    this.memory.sessionStart = null;
+  },
+
+  // -----------------------------------------------
+  // Internal: get configured check endpoint
+  // Developers can set this via a global variable
+  // -----------------------------------------------
+  _getCheckEndpoint() {
+    return window.BUBBLE_AUTH_CHECK_ENDPOINT || null;
+  },
+
+  // -----------------------------------------------
+  // Internal: get configured logout endpoint
+  // -----------------------------------------------
+  _getLogoutEndpoint() {
+    return window.BUBBLE_AUTH_LOGOUT_ENDPOINT || null;
+  }
+};
+
+// Auto-initialize when page loads
+document.addEventListener('DOMContentLoaded', function() {
+  BubbleAuthStorage.init();
+});
+</script>
